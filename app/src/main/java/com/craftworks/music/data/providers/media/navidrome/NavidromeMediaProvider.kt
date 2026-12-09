@@ -327,14 +327,54 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
         ).map { it.toMediaModel(id) }
     }
 
+    @Transient
+    private var genreNameToIdCache: Map<String, String>? = null
+
+    private suspend fun fetchGenreNameToId(): Map<String, String> {
+        genreNameToIdCache?.let { return it }
+
+        // Failures are not cached so a flaky request cannot poison the mapping for the session.
+        val resolved = runCatching {
+            service.getGenreList()
+                .mapNotNull { genre -> genre.name.takeIf { it.isNotBlank() }?.lowercase()?.let { it to genre.id } }
+                .toMap()
+        }.getOrNull() ?: return emptyMap()
+
+        genreNameToIdCache = resolved
+        return resolved
+    }
+
+    /**
+     * Navidrome filters songs by genre UUID, but a genre can reach this layer as a name (the
+     * Subsonic side of the app identifies genres by name). Known names are mapped to their id;
+     * anything else is assumed to be an id already and passed through untouched.
+     */
+    private suspend fun resolveGenreIds(genreIds: List<String>?): List<String>? {
+        if (genreIds.isNullOrEmpty()) return null
+
+        val nameToId = fetchGenreNameToId()
+
+        return genreIds
+            .mapNotNull { genreId ->
+                if (genreId.isBlank()) null else nameToId[genreId.lowercase()] ?: genreId
+            }
+            .ifEmpty { null }
+    }
+
     override suspend fun getSongList(query: MediaQuery.SongListQuery): List<MediaModel.Song> {
+        val genreIds = resolveGenreIds(query.genreIds)
+
+        // The query asked for a genre but none of the values could be used, so the correct answer
+        // is an empty list instead of fall back to an unfiltered one.
+        if (!query.genreIds.isNullOrEmpty() && genreIds.isNullOrEmpty()) return emptyList()
+
         return service.getSongList(
             end = query.startIndex + (query.limit ?: 50),
             order = query.sortOrder.name,
             start = query.startIndex,
             sort = SONG_SORT_BINDING[query.sortBy],
             albumId = query.albumIds,
-            genreId = query.genreIds,
+            genreId = genreIds,
             artistsId = query.artistIds,
             hasRating = query.hasRating,
             libraryId = query.musicFolderId ?: data.libraries.filter { it.second }.map { it.first.id },

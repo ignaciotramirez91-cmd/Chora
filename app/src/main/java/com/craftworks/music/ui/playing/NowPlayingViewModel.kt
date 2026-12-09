@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.palette.graphics.Palette
 import coil3.imageLoader
@@ -73,9 +72,6 @@ class NowPlayingViewModel @Inject constructor (
 
     private val _isBackgroundDark = MutableStateFlow(false)
     val isBackgroundDark = _isBackgroundDark.asStateFlow()
-
-    private val _meta = MutableStateFlow(MediaItem.EMPTY)
-    val metadata = _meta.asStateFlow()
 
     val autoPlay = playbackSettingsManager.autoPlayFlow
     fun setAutoPlay(autoPlay: Boolean) =

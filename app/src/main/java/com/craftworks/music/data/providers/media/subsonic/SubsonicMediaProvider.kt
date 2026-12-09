@@ -620,6 +620,23 @@ open class SubsonicMediaProvider : MediaProvider() {
         TODO("Not yet implemented")
     }
 
+    /**
+     * Resolves the requested genre into the name the server knows. Servers that report no genre
+     * metadata at all keep the raw value so a filter is never silently dropped.
+     */
+    private suspend fun resolveGenreName(genreIds: List<String>): String? {
+        val requested = genreIds.firstOrNull { it.isNotBlank() } ?: return null
+
+        val knownGenres = runCatching {
+            service.getGenres().subsonicResponse.genres?.genre ?: emptyList()
+        }.getOrDefault(emptyList())
+            .mapNotNull { genre -> genre.displayName?.takeIf(String::isNotBlank) }
+
+        if (knownGenres.isEmpty()) return requested
+
+        return knownGenres.firstOrNull { it.equals(requested, ignoreCase = true) }
+    }
+
     override suspend fun getSongList(query: MediaQuery.SongListQuery): List<MediaModel.Song> {
         val providerId = this.id
         val musicFolderIds = query.musicFolderId?.map { it.toInt() }
@@ -637,10 +654,14 @@ open class SubsonicMediaProvider : MediaProvider() {
                 songOffset = query.startIndex
             ).subsonicResponse.searchResult3?.song?.map { it.toMediaModel(providerId) } ?: emptyList()
         }
-        if (query.genreIds?.any() ?: false) {
+        if (!query.genreIds.isNullOrEmpty()) {
+            // Subsonic identifies genres by name, so a genre id (Navidrome UUID) or an unknown name
+            // cannot be queried here and resolves to no genre at all.
+            val genreName = resolveGenreName(query.genreIds) ?: return emptyList()
+
             return service.getSongsByGenre(
                 count = query.limit,
-                genre = query.genreIds[0],
+                genre = genreName,
                 musicFolderId = musicFolderIds,
                 offset = query.startIndex
             ).subsonicResponse.songsByGenre?.song?.map { it.toMediaModel(providerId) } ?: emptyList()

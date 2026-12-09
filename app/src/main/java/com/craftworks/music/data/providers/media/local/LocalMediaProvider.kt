@@ -146,7 +146,7 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         ids: List<String>,
         type: LibraryType
     ): Boolean {
-        // TODO: Manage with this a db
+        Log.w("LOCAL_FAVORITE", "El proveedor local no soporta favoritos persistentes. Ignorando.")
         return false
     }
 
@@ -175,7 +175,7 @@ class LocalMediaProvider(var providerData: LocalProviderData) : MediaProvider() 
         ids: List<String>,
         type: LibraryType
     ): Boolean {
-        // TODO: Manage with this a db
+        Log.w("LOCAL_FAVORITE", "El proveedor local no soporta favoritos persistentes. Ignorando.")
         return false
     }
 
