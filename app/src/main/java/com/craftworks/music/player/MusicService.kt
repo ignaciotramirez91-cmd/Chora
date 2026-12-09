@@ -1,7 +1,9 @@
 package com.craftworks.music.player
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -28,6 +30,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
@@ -132,6 +135,31 @@ class ChoraMediaLibraryService : MediaLibraryService() {
 
         fun getInstance(): ChoraMediaLibraryService? {
             return instance
+        }
+    }
+
+    /**
+     * On Android 13+ SystemUI builds the media controls from the session's PlaybackState, where
+     * Media3 already mirrors the favorite [CommandButton]. Adding that same button to the
+     * notification as well makes some devices paint two hearts, so the notification only carries
+     * transport buttons there (on older API levels the notification action is the only surface).
+     */
+    @UnstableApi
+    private class SingleFavoriteNotificationProvider(context: Context) :
+        DefaultMediaNotificationProvider(context) {
+        override fun getMediaButtons(
+            session: MediaSession,
+            playerCommands: Player.Commands,
+            mediaButtonPreferences: ImmutableList<CommandButton>,
+            showPauseButton: Boolean
+        ): ImmutableList<CommandButton> {
+            val preferences =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                    ImmutableList.of<CommandButton>()
+                else
+                    mediaButtonPreferences
+
+            return super.getMediaButtons(session, playerCommands, preferences, showPauseButton)
         }
     }
 
@@ -407,11 +435,16 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        setMediaNotificationProvider(SingleFavoriteNotificationProvider(this))
+
         session = MediaLibrarySession.Builder(this, player, LibrarySessionCallback())
             .setId("AutoSession")
             .setSessionActivity(sessionActivityPendingIntent)
-            .setMediaButtonPreferences(listOf(buildLikeButton(isLiked = false)))
             .build()
+
+        // Single owner of the favorite command button: it is registered only here, from the
+        // current track state, so Media3 never shows two hearts.
+        updateFavoriteButtonForCurrentTrack()
 
         scrobbleJob = serviceMainScope.launch {
             while (isActive) {

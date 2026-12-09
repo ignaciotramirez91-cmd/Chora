@@ -55,6 +55,7 @@ import com.craftworks.music.ui.screens.HomeListsScreen
 import com.craftworks.music.ui.screens.HomeScreen
 import com.craftworks.music.ui.screens.PlaylistDetails
 import com.craftworks.music.ui.screens.PlaylistScreen
+import com.craftworks.music.ui.screens.SmartPlaylistDetailsScreen
 import com.craftworks.music.ui.screens.RadioScreen
 import com.craftworks.music.ui.screens.SettingScreen
 import com.craftworks.music.ui.screens.SongsScreen
@@ -70,6 +71,7 @@ import com.craftworks.music.ui.screens.tv.TvArtistScreen
 import com.craftworks.music.ui.screens.tv.TvHomeScreen
 import com.craftworks.music.ui.screens.tv.TvPlaylistDetails
 import com.craftworks.music.ui.screens.tv.TvPlaylistScreen
+import com.craftworks.music.ui.screens.tv.TvSmartPlaylistDetailsScreen
 import com.craftworks.music.ui.screens.tv.TvRadioScreen
 import com.craftworks.music.ui.screens.tv.TvSearchScreen
 import com.craftworks.music.ui.screens.tv.TvSettingScreen
@@ -81,6 +83,7 @@ import com.craftworks.music.ui.viewmodels.AlbumScreenViewModel
 import com.craftworks.music.ui.viewmodels.ArtistsScreenViewModel
 import com.craftworks.music.ui.viewmodels.HomeScreenViewModel
 import com.craftworks.music.ui.viewmodels.PlaylistScreenViewModel
+import com.craftworks.music.ui.viewmodels.SmartPlaylistsViewModel
 import com.craftworks.music.ui.viewmodels.RadioScreenViewModel
 import com.craftworks.music.ui.viewmodels.SongsScreenViewModel
 
@@ -266,13 +269,36 @@ fun SetupNavGraph(
                         navController.getBackStackEntry<Screen.MainGraph>()
                     }
                     val viewModel: PlaylistScreenViewModel = hiltViewModel(parentEntry)
+                    val smartPlaylistsViewModel: SmartPlaylistsViewModel = hiltViewModel(parentEntry)
 
                     if (isTv)
                         TvSideNavigation(navController, mediaController) {
-                            TvPlaylistScreen(navController, viewModel)
+                            TvPlaylistScreen(navController, viewModel, mediaController, smartPlaylistsViewModel)
                         }
                     else
-                        PlaylistScreen(navController, viewModel)
+                        PlaylistScreen(navController, viewModel, mediaController, smartPlaylistsViewModel)
+                }
+                composable<Screen.SmartPlaylistDetails> { backStackEntry ->
+                    val parentEntry = remember(backStackEntry) {
+                        navController.getBackStackEntry<Screen.MainGraph>()
+                    }
+                    val smartPlaylistsViewModel: SmartPlaylistsViewModel = hiltViewModel(parentEntry)
+                    val smartPlaylistKey = backStackEntry.toRoute<Screen.SmartPlaylistDetails>().key
+
+                    if (isTv)
+                        TvSmartPlaylistDetailsScreen(
+                            smartPlaylistKey = smartPlaylistKey,
+                            navHostController = navController,
+                            mediaController = mediaController,
+                            viewModel = smartPlaylistsViewModel
+                        )
+                    else
+                        SmartPlaylistDetailsScreen(
+                            smartPlaylistKey = smartPlaylistKey,
+                            navHostController = navController,
+                            mediaController = mediaController,
+                            viewModel = smartPlaylistsViewModel
+                        )
                 }
                 composable<Screen.PlaylistDetails> { backStackEntry ->
                     val parentEntry = remember(backStackEntry) {

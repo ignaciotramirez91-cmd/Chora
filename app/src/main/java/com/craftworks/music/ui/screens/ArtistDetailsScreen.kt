@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -70,10 +72,12 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.craftworks.music.R
 import com.craftworks.music.data.model.Screen
+import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.ui.elements.ActionButtonType
 import com.craftworks.music.ui.elements.AlbumCard
+import com.craftworks.music.ui.elements.ArtistCard
 import com.craftworks.music.ui.elements.SongListActionButtons
 import com.craftworks.music.ui.elements.dialogs.AddToPlaylist
 import com.craftworks.music.ui.elements.dialogs.dialogFocusable
@@ -98,6 +102,9 @@ fun ArtistDetails(
 
     val artist = viewModel.selectedArtist.collectAsStateWithLifecycle().value
     val artistAlbums = viewModel.artistAlbums.collectAsStateWithLifecycle().value
+    val albumSections = viewModel.albumSections.collectAsStateWithLifecycle().value
+    val similarArtists = viewModel.similarArtists.collectAsStateWithLifecycle().value
+    val isSimilarArtistsLoading by viewModel.isSimilarArtistsLoading.collectAsStateWithLifecycle()
     val actionButtons = viewModel.actionButtons.collectAsStateWithLifecycle(emptyList()).value
     val context = LocalContext.current
     val imageFadingEdge = Brush.verticalGradient(listOf(Color.Red.copy(0.75f), Color.Transparent))
@@ -171,10 +178,8 @@ fun ArtistDetails(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 12.dp),
         ) {
-            // Group songs by their source (Local or Navidrome)
-            val groupedAlbums =
-                artistAlbums.groupBy { it.mediaMetadata.recordingYear }
-                    .toSortedMap(compareByDescending { it })
+            // Albums come pre-sorted (year desc, then song count desc) from the ViewModel
+            val sections = albumSections
 
             // Header
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -350,41 +355,103 @@ fun ArtistDetails(
                 )
             }
 
-            groupedAlbums.forEach { (groupName, albumsInGroup) ->
+            sections.forEach { section ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = groupName.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .padding(top = 12.dp)
+                        text = stringResource(section.titleRes),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 12.dp)
                     )
                 }
-                itemsIndexed(albumsInGroup) { index, album ->
-                    AlbumCard(
-                        album = album,
-                        onClick = {
-                            navHostController.navigate(
-                                Screen.AlbumDetails(
-                                    album.mediaMetadata.id ?: "",
-                                    album.mediaMetadata.artworkUri.toString()
-                                )
-                            ) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onPlay = {
-                            coroutineScope.launch {
-                                val mediaItems = viewModel.getAlbum(album.mediaMetadata.id ?: "")
-                                if (mediaItems.isNotEmpty())
-                                    SongHelper.play(
-                                        mediaItems = mediaItems.subList(1, mediaItems.size),
-                                        index = 0,
-                                        mediaController = mediaController
+
+                val albumsByYear = section.albums.groupBy { album ->
+                    album.mediaMetadata.recordingYear?.takeIf { it > 0 }
+                }
+                val showYearHeaders = albumsByYear.size > 1
+
+                albumsByYear.forEach { (year, albumsInGroup) ->
+                    if (showYearHeaders && year != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = year.toString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(top = 12.dp)
+                            )
+                        }
+                    }
+
+                    itemsIndexed(albumsInGroup, key = { _, album -> album.mediaId }) { _, album ->
+                        AlbumCard(
+                            album = album,
+                            onClick = {
+                                navHostController.navigate(
+                                    Screen.AlbumDetails(
+                                        album.mediaMetadata.id ?: "",
+                                        album.mediaMetadata.artworkUri.toString()
                                     )
+                                ) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onPlay = {
+                                coroutineScope.launch {
+                                    val mediaItems = viewModel.getAlbum(album.mediaMetadata.id ?: "")
+                                    if (mediaItems.isNotEmpty())
+                                        SongHelper.play(
+                                            mediaItems = mediaItems.subList(1, mediaItems.size),
+                                            index = 0,
+                                            mediaController = mediaController
+                                        )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (similarArtists.isNotEmpty() || isSimilarArtistsLoading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = stringResource(R.string.artist_details_similar),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (isSimilarArtistsLoading && similarArtists.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.artist_details_similar_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 12.dp)
+                        ) {
+                            items(similarArtists, key = { it.id }) { similarArtist ->
+                                ArtistCard(artist = similarArtist) {
+                                    navHostController.navigate(
+                                        Screen.ArtistDetails(
+                                            similarArtist.id,
+                                            similarArtist.imageUrl ?: similarArtist.imageId?.let {
+                                                similarArtist.getProvider()?.getImageUrl(it)
+                                            }
+                                        )
+                                    ) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
                         }
-                    )
+                    }
                 }
             }
         }

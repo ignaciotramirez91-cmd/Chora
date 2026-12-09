@@ -134,7 +134,9 @@ data class NavidromeAlbum(
 @Serializable
 data class NavidromeGenre(
     val id: String,
-    val name: String
+    val name: String,
+    val songCount: Int? = null,
+    val albumCount: Int? = null
 )
 @Serializable
 data class NavidromeParticipant(

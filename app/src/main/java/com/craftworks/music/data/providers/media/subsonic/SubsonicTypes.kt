@@ -46,6 +46,8 @@ data class SubsonicBody(
 
     val searchResult3: SearchResult3? = null,
     val starred: Starred? = null,
+    val randomSongs: SubsonicSongList? = null,
+    val genres: SubsonicGenreList? = null,
 
     // Songs
     val song: SubsonicSong? = null,
@@ -100,6 +102,23 @@ data class Starred(
 data class SubsonicSongList(
     val song: List<SubsonicSong>? = null
 )
+
+@Serializable
+data class SubsonicGenreList(
+    val genre: List<SubsonicGenre> = emptyList()
+)
+
+@Serializable
+data class SubsonicGenre(
+    val songCount: Int? = null,
+    val albumCount: Int? = null,
+    @SerialName("value")
+    val value: String? = null,
+    val name: String? = null
+) {
+    val displayName: String?
+        get() = name ?: value
+}
 @Serializable
 data class SubsonicSong(
     val id: String,

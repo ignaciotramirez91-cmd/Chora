@@ -6,7 +6,28 @@
     <string name="home_recently_played">Recently Played</string>
     <string name="home_explore_library">Explore From Your Library</string>
     <string name="home_settings">Settings</string>
+
+    <string name="smart_playlists_title">Hecho para ti</string>
+    <string name="smart_user_playlists_title">Tus playlists</string>
+    <string name="smart_favorites_title">Favoritos</string>
+    <string name="smart_favorites_subtitle">Las canciones que amas</string>
+    <string name="smart_recently_played_title">Escuchadas recientemente</string>
+    <string name="smart_recently_played_subtitle">Retoma donde lo dejaste</string>
+    <string name="smart_most_played_title">Top 100</string>
+    <string name="smart_most_played_subtitle">Tus canciones más escuchadas</string>
+    <string name="smart_recently_added_title">Añadidas recientemente</string>
+    <string name="smart_recently_added_subtitle">Novedades de tu biblioteca</string>
+    <string name="smart_random_title">Sorpréndeme</string>
+    <string name="smart_random_subtitle">Una mezcla aleatoria para ti</string>
+    <string name="smart_playlist_loading">Cargando…</string>
+    <string name="smart_playlist_empty">Vacía</string>
+    <string name="smart_genre_section_title">Por género</string>
+    <string name="smart_genre_subtitle">Explorar género</string>
     <string name="artist_details_discography">Discography</string>
+    <string name="artist_details_albums">Álbumes</string>
+    <string name="artist_details_singles">Sencillos y EPs</string>
+    <string name="artist_details_similar">Artistas similares</string>
+    <string name="artist_details_similar_loading">Cargando artistas similares…</string>
     <string name="album_details_disc">Disc %s</string>
     <string name="now_playing_lyrics_credit">Lyrics provided by %s</string>
 </resources>

@@ -3,6 +3,7 @@ package com.craftworks.music.ui.playing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,12 +36,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +52,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import com.craftworks.music.R
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.UUID
@@ -141,99 +148,139 @@ fun PlayQueueContent(
                 )
                 val isCurrentItem = item.queueItemId == currentMediaItem?.queueItemId
 
-                Surface(
-                    tonalElevation = elevation,
-                    shadowElevation = elevation,
-                    color = when {
-                        draggingThis -> MaterialTheme.colorScheme.surfaceContainerHighest
-                        isCurrentItem -> MaterialTheme.colorScheme.secondaryContainer
-                        else -> BottomSheetDefaults.ContainerColor
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            mediaController.seekTo(index, 0)
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isCurrentItem && !draggingThis) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Now playing",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = "${index + 1}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                val dismissState = rememberSwipeToDismissBoxState()
+                val itemScope = rememberCoroutineScope()
 
-                        // Title + artist
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                SwipeToDismissBox(
+                    state = dismissState,
+                    enableDismissFromStartToEnd = true,
+                    enableDismissFromEndToStart = true,
+                    gesturesEnabled = !draggingThis,
+                    onDismiss = {
+                        if (index in 0 until mediaController.mediaItemCount) {
+                            mediaController.removeMediaItem(index)
+                        } else {
+                            itemScope.launch { dismissState.reset() }
+                        }
+                    },
+                    backgroundContent = {
+                        val isStartToEnd =
+                            dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    MaterialTheme.colorScheme.errorContainer,
+                                    MaterialTheme.shapes.small
+                                )
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = if (isStartToEnd) Alignment.CenterStart
+                            else Alignment.CenterEnd
                         ) {
-                            Text(
-                                text = item.mediaItem.mediaMetadata.title?.toString() ?: "Unknown",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isCurrentItem) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.rounded_playlist_remove_24),
+                                contentDescription = stringResource(R.string.action_remove),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(24.dp)
                             )
-                            item.mediaItem.mediaMetadata.artist?.toString()?.let { artist ->
+                        }
+                    }
+                ) {
+                    Surface(
+                        tonalElevation = elevation,
+                        shadowElevation = elevation,
+                        color = when {
+                            draggingThis -> MaterialTheme.colorScheme.surfaceContainerHighest
+                            isCurrentItem -> MaterialTheme.colorScheme.secondaryContainer
+                            else -> BottomSheetDefaults.ContainerColor
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                mediaController.seekTo(index, 0)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isCurrentItem && !draggingThis) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Now playing",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = "${index + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            // Title + artist
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
                                 Text(
-                                    text = artist,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = (
-                                            if (isCurrentItem) MaterialTheme.colorScheme.onSecondaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant
-                                            ).copy(alpha = 0.7f),
+                                    text = item.mediaItem.mediaMetadata.title?.toString() ?: "Unknown",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isCurrentItem) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                item.mediaItem.mediaMetadata.artist?.toString()?.let { artist ->
+                                    Text(
+                                        text = artist,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = (
+                                                if (isCurrentItem) MaterialTheme.colorScheme.onSecondaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                                ).copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                        }
 
-                        // Drag handle
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.baseline_drag_handle_24),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .draggableHandle(
-                                    onDragStarted = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    },
-                                    onDragStopped = {
-                                        // Commit to player only if the item actually moved.
-                                        if (dragStartIndex != -1 && dragCurrentIndex != -1 &&
-                                            dragStartIndex != dragCurrentIndex
-                                        ) {
-                                            mediaController.moveMediaItem(
-                                                dragStartIndex,
-                                                dragCurrentIndex
-                                            )
+                            // Drag handle
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.baseline_drag_handle_24),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .draggableHandle(
+                                        onDragStarted = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDragStopped = {
+                                            // Commit to player only if the item actually moved.
+                                            if (dragStartIndex != -1 && dragCurrentIndex != -1 &&
+                                                dragStartIndex != dragCurrentIndex
+                                            ) {
+                                                mediaController.moveMediaItem(
+                                                    dragStartIndex,
+                                                    dragCurrentIndex
+                                                )
+                                            }
+                                            dragStartIndex = -1
+                                            dragCurrentIndex = -1
                                         }
-                                        dragStartIndex = -1
-                                        dragCurrentIndex = -1
-                                    }
-                                )
-                        )
+                                    )
+                            )
+                        }
                     }
                 }
             }

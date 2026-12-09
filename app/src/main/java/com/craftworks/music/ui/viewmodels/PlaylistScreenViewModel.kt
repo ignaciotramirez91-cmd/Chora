@@ -1,6 +1,7 @@
 package com.craftworks.music.ui.viewmodels
 
 import android.content.Context
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -202,10 +203,13 @@ class PlaylistScreenViewModel @Inject constructor(
         favorite: Boolean
     ) {
         viewModelScope.launch {
-            if (favorite)
+            val synced = if (favorite)
                 starredRepository.starItem(listOf(songId), LibraryType.SONG)
             else
                 starredRepository.unStarItem(listOf(songId), LibraryType.SONG)
+
+            if (!synced)
+                Log.e("FAVORITE_ERROR", "No se pudo sincronizar con el servidor")
         }
     }
 

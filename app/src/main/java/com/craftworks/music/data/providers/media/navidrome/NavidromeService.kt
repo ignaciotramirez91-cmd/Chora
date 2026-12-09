@@ -32,6 +32,16 @@ interface NavidromeService {
         @Query year: Int? = null
     ): List<NavidromeAlbum>
 
+    @GET("api/genre")
+    suspend fun getGenreList(
+        @Query("_end") end: Int? = null,
+        @Query("_order") order: String? = null,
+        @Query("_start") start: Int? = null,
+        @Query("_sort") sort: String? = null,
+        @Query name: String? = null,
+        @Query("song_count") songCount: Int? = null,
+    ): List<NavidromeGenre>
+
     @GET("api/artist")
     suspend fun getAlbumArtistList(
         @Query("_end") end: Int? = null,

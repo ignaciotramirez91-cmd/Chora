@@ -82,6 +82,14 @@ abstract class MediaModel
                     .setIsPlayable(false)
                     .setGenre(this.genres.joinToString { it.name })
                     .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM)
+                    .apply {
+                        // Mirror Song.toMediaItem(): MediaMetadata.favorite reads a HeartRating, so
+                        // without this the album heart always looked unstarred after a reload.
+                        if (this@Album.userFavorite != null)
+                            setUserRating(HeartRating(this@Album.userFavorite))
+                        else
+                            setUserRating(HeartRating(false))
+                    }
                     .setExtras(
                         Bundle().apply {
                             putString("id", this@Album.id)
@@ -90,6 +98,8 @@ abstract class MediaModel
                             putBoolean("userFavorite", this@Album.userFavorite == true)
                             putParcelableArrayList("artists", ArrayList(this@Album.artists))
                             putString("imageId", this@Album.imageId)
+                            putInt("songCount", this@Album.songCount ?: 0)
+                            putString("releaseType", this@Album.releaseType)
                         }
                     )
                     .build()
@@ -131,6 +141,12 @@ abstract class MediaModel
                     .setArtworkUri(this.imageUrl?.toUri())
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
+                    .apply {
+                        if (this@Artist.userFavorite != null)
+                            setUserRating(HeartRating(this@Artist.userFavorite))
+                        else
+                            setUserRating(HeartRating(false))
+                    }
                     .build()
 
             return MediaItem.Builder()
@@ -164,6 +180,7 @@ abstract class MediaModel
     @Parcelize
     data class Genre(
         val albumCount: Int? = null,
+        val id: String? = null,
         val imageId: String? = null,
         val imageUrl: String? = null,
         val name: String,

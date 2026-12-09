@@ -8,6 +8,14 @@
     <string name="nav_playlists">Playlists</string>
     <string name="nav_playing">Playing</string>
     <string name="nav_search">Search</string>
+    <string name="tv_menu_more_options">Más opciones</string>
+    <string name="tv_menu_go_to_artist">Ir al artista</string>
+    <string name="tv_menu_go_to_album">Ir al álbum</string>
+    <string name="tv_menu_show_queue">Ver cola de reproducción</string>
+    <string name="tv_queue_title">Cola de reproducción</string>
+    <string name="tv_queue_move_up">Mover arriba</string>
+    <string name="tv_queue_move_down">Mover abajo</string>
+    <string name="tv_queue_remove">Quitar de la cola</string>
     <string name="source_local_folder">Local Folder</string>
     <string name="label_separator">Separator</string>
 </resources>

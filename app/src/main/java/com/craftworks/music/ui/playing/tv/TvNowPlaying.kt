@@ -2,6 +2,7 @@
 
 package com.craftworks.music.ui.playing.tv
 
+import android.os.Bundle
 import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,10 +36,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,25 +55,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
+import androidx.tv.material3.Button
+import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
+import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.OutlinedIconButtonDefaults
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -72,17 +96,20 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.craftworks.music.R
+import com.craftworks.music.data.model.favorite
 import com.craftworks.music.data.model.id
 import com.craftworks.music.data.repository.LyricsState
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.managers.settings.OLEDProtectionMode
 import com.craftworks.music.player.ChoraMediaLibraryService
+import com.craftworks.music.player.FavoriteCommands
 import com.craftworks.music.ui.elements.tv.TvHorizontalSongCard
 import com.craftworks.music.ui.playing.LyricsView
 import com.craftworks.music.ui.playing.dpToPx
 import com.craftworks.music.ui.screens.tv.requestFocusOnFirstGainingVisibility
 import com.gigamole.composefadingedges.marqueeHorizontalFadingEdges
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
 import kotlin.time.Duration.Companion.milliseconds
@@ -94,13 +121,27 @@ fun TvNowPlaying(
     mediaController: MediaController? = null,
     iconColor: Color = Color.Black,
     metadata: MediaMetadata? = null,
-    onRefreshLyrics: () -> Unit = {}
+    onRefreshLyrics: () -> Unit = {},
+    onOpenArtist: () -> Unit = {},
+    onOpenAlbum: () -> Unit = {}
 ){
     var controlsVisible by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showQueueDialog by remember { mutableStateOf(false) }
+    var restoreFocusToMenuButton by remember { mutableStateOf(false) }
+    val menuButtonFocusRequester = remember { FocusRequester() }
     val lyrics by LyricsState.lyrics.collectAsStateWithLifecycle()
 
     // Auto-hide after 5 seconds of visibility
     val interactionFlow = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+
+    LaunchedEffect(showMenu) {
+        if (!showMenu && restoreFocusToMenuButton) {
+            delay(100)
+            runCatching { menuButtonFocusRequester.requestFocus() }
+            restoreFocusToMenuButton = false
+        }
+    }
 
     val oledProtectionMode by AppearanceSettingsManager(LocalContext.current).oledProtectionMode.collectAsStateWithLifecycle(
         OLEDProtectionMode.OFF
@@ -109,7 +150,7 @@ fun TvNowPlaying(
     LaunchedEffect(Unit) {
         interactionFlow
             .debounce(5000.milliseconds)
-            .collect { controlsVisible = false }
+            .collect { if (!showMenu) controlsVisible = false }
     }
 
     val iconTextColor by animateColorAsState(
@@ -341,6 +382,41 @@ fun TvNowPlaying(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val isFavorite = metadata?.favorite == true
+
+                    IconButton(
+                        onClick = {
+                            mediaController?.sendCustomCommand(
+                                if (isFavorite) FavoriteCommands.unfavorite
+                                else FavoriteCommands.favorite,
+                                Bundle.EMPTY
+                            )
+                        },
+                        modifier = Modifier
+                            .size(IconButtonDefaults.SmallButtonSize)
+                            .focusProperties {
+                                up = FocusRequester.Cancel
+                            },
+                        border = if (isFavorite) IconButtonDefaults.border()
+                        else OutlinedIconButtonDefaults.border(),
+                        colors = if (isFavorite) IconButtonDefaults.colors()
+                        else OutlinedIconButtonDefaults.colors(),
+                        scale = if (isFavorite) IconButtonDefaults.scale()
+                        else OutlinedIconButtonDefaults.scale()
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (isFavorite) R.drawable.round_favorite_24
+                                else R.drawable.round_favorite_border_24
+                            ),
+                            contentDescription = stringResource(
+                                if (isFavorite) R.string.action_remove_from_favorites
+                                else R.string.action_add_to_favorites
+                            ),
+                            modifier = Modifier.size(IconButtonDefaults.SmallIconSize)
+                        )
+                    }
+
                     ChoraMediaLibraryService.getInstance()?.player?.let {
                         ShuffleButton(
                             it,
@@ -388,11 +464,414 @@ fun TvNowPlaying(
                                 }
                         )
                     }
+
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier
+                            .size(IconButtonDefaults.SmallButtonSize)
+                            .focusRequester(menuButtonFocusRequester)
+                            .focusProperties {
+                                up = FocusRequester.Cancel
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.tv_menu_more_options),
+                            modifier = Modifier.size(IconButtonDefaults.SmallIconSize)
+                        )
+                    }
                 }
 
                 if (metadata?.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                     PlaybackProgressSlider(iconTextColor, mediaController)
             }
+        }
+
+        if (showMenu) {
+            TvNowPlayingMenu(
+                onDismiss = {
+                    showMenu = false
+                    restoreFocusToMenuButton = true
+                },
+                onGoToArtist = {
+                    showMenu = false
+                    onOpenArtist()
+                },
+                onGoToAlbum = {
+                    showMenu = false
+                    onOpenAlbum()
+                },
+                onShowQueue = {
+                    showMenu = false
+                    showQueueDialog = true
+                }
+            )
+        }
+
+        if (showQueueDialog) {
+            val queuePlayer = ChoraMediaLibraryService.getInstance()?.player
+            val queue = remember(showQueueDialog) {
+                queuePlayer?.let { p -> List(p.mediaItemCount) { p.getMediaItemAt(it) } } ?: emptyList()
+            }
+
+            TvQueueDialog(
+                player = queuePlayer,
+                queue = queue,
+                onDismiss = {
+                    showQueueDialog = false
+                    restoreFocusToMenuButton = true
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvNowPlayingMenu(
+    onDismiss: () -> Unit,
+    onGoToArtist: () -> Unit,
+    onGoToAlbum: () -> Unit,
+    onShowQueue: () -> Unit
+) {
+    val firstItemFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        firstItemFocusRequester.requestFocus()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(48.dp),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 280.dp, max = 360.dp)
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                    .padding(vertical = 8.dp)
+                    .focusGroup()
+                    .focusRestorer()
+            ) {
+                ListItem(
+                    selected = false,
+                    onClick = { onGoToArtist() },
+                    modifier = Modifier.focusRequester(firstItemFocusRequester),
+                    headlineContent = { Text(stringResource(R.string.tv_menu_go_to_artist)) }
+                )
+
+                ListItem(
+                    selected = false,
+                    onClick = { onGoToAlbum() },
+                    headlineContent = { Text(stringResource(R.string.tv_menu_go_to_album)) }
+                )
+
+                ListItem(
+                    selected = false,
+                    onClick = { onShowQueue() },
+                    headlineContent = { Text(stringResource(R.string.tv_menu_show_queue)) }
+                )
+            }
+        }
+    }
+}
+
+private enum class QueueEditAction { MOVE_UP, MOVE_DOWN, REMOVE }
+
+/**
+ * Where the D-Pad focus has to land after the queue changes: a whole row ([action] == null) or
+ * one of the inline edit buttons of that row.
+ */
+private data class QueueFocusTarget(
+    val itemKey: String,
+    val action: QueueEditAction? = null,
+    val delayMs: Long = 150L
+)
+
+@Composable
+private fun TvQueueDialog(
+    player: Player?,
+    queue: List<MediaItem>,
+    onDismiss: () -> Unit
+) {
+    var queueItems by remember { mutableStateOf(queue) }
+    var currentIndex by remember { mutableIntStateOf(player?.currentMediaItemIndex ?: 0) }
+    var editingMediaId by remember { mutableStateOf<String?>(null) }
+
+    var focusTarget by remember { mutableStateOf<QueueFocusTarget?>(null) }
+    var focusSequence by remember { mutableIntStateOf(0) }
+    val focusRequester = remember { FocusRequester() }
+
+    // A song can appear more than once in the queue, so rows are identified by mediaId plus its
+    // occurrence: unique as a LazyColumn key and stable while items are reordered, which keeps
+    // the focus on the row of the song that was just moved.
+    val itemKeys = remember(queueItems) {
+        val occurrences = mutableMapOf<String, Int>()
+        queueItems.map { item ->
+            val occurrence = occurrences.getOrDefault(item.mediaId, 0)
+            occurrences[item.mediaId] = occurrence + 1
+            "${item.mediaId}#$occurrence"
+        }
+    }
+
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex)
+
+    fun focusOn(target: QueueFocusTarget) {
+        focusTarget = target
+        focusSequence += 1
+    }
+
+    LaunchedEffect(focusSequence) {
+        val target = focusTarget ?: return@LaunchedEffect
+        // The delay keeps the OK key-up of the long press from activating the button we are about
+        // to focus, and gives the reorder a frame to be applied before moving the focus.
+        delay(target.delayMs)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    DisposableEffect(player) {
+        fun refreshQueue() {
+            currentIndex = player?.currentMediaItemIndex ?: 0
+            queueItems = player?.let { p -> List(p.mediaItemCount) { p.getMediaItemAt(it) } } ?: emptyList()
+        }
+
+        refreshQueue()
+
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                refreshQueue()
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                refreshQueue()
+            }
+        }
+
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+
+    LaunchedEffect(Unit) {
+        itemKeys.getOrNull(currentIndex)?.let { key ->
+            focusOn(QueueFocusTarget(key, delayMs = 150L))
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 64.dp, vertical = 40.dp)
+                .focusGroup()
+                .focusRestorer()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.tv_queue_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                if (editingMediaId != null) {
+                    Button(
+                        onClick = {
+                            val editedMediaId = editingMediaId
+                            editingMediaId = null
+
+                            // Back to the row we were editing instead of leaving the focus on the
+                            // header, which would break the D-Pad flow through the queue.
+                            val editedRow = editedMediaId?.let { id -> queueItems.indexOfFirst { it.mediaId == id } } ?: -1
+                            if (editedRow >= 0)
+                                itemKeys.getOrNull(editedRow)?.let { key -> focusOn(QueueFocusTarget(key, delayMs = 150L)) }
+                        }
+                    ) {
+                        Text(stringResource(R.string.action_done))
+                    }
+
+                    Spacer(Modifier.size(16.dp))
+                }
+
+                Button(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRestorer(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(
+                    items = queueItems,
+                    key = { index, _ -> itemKeys.getOrElse(index) { index.toString() } }
+                ) { index, item ->
+                    val metadata = item.mediaMetadata
+                    val itemKey = itemKeys.getOrElse(index) { index.toString() }
+                    val itemCount = queueItems.size
+                    val isEditing = editingMediaId != null
+                    val targetAction = focusTarget?.takeIf { it.itemKey == itemKey }?.action
+
+                    ListItem(
+                        selected = index == currentIndex,
+                        onClick = {
+                            player?.seekTo(index, 0)
+                        },
+                        onLongClick = {
+                            editingMediaId = item.mediaId
+
+                            val action = when {
+                                index > 0 -> QueueEditAction.MOVE_UP
+                                index < itemCount - 1 -> QueueEditAction.MOVE_DOWN
+                                else -> null
+                            }
+
+                            focusOn(QueueFocusTarget(itemKey, action, delayMs = 400L))
+                        },
+                        modifier = if (focusTarget?.itemKey == itemKey && targetAction == null)
+                            Modifier.focusRequester(focusRequester)
+                        else
+                            Modifier,
+                        headlineContent = {
+                            Text(
+                                text = metadata.title?.toString().orEmpty(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = metadata.artist?.toString().orEmpty(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        trailingContent = if (isEditing) {
+                            {
+                                TvQueueItemEditActions(
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < itemCount - 1,
+                                    moveUpModifier = if (targetAction == QueueEditAction.MOVE_UP)
+                                        Modifier.focusRequester(focusRequester)
+                                    else
+                                        Modifier,
+                                    moveDownModifier = if (targetAction == QueueEditAction.MOVE_DOWN)
+                                        Modifier.focusRequester(focusRequester)
+                                    else
+                                        Modifier,
+                                    removeModifier = if (targetAction == QueueEditAction.REMOVE)
+                                        Modifier.focusRequester(focusRequester)
+                                    else
+                                        Modifier,
+                                    onMoveUp = {
+                                        if (index > 0) {
+                                            val newIndex = index - 1
+                                            player?.moveMediaItem(index, newIndex)
+
+                                            val nextAction = when {
+                                                newIndex == 0 && itemCount > 1 -> QueueEditAction.MOVE_DOWN
+                                                else -> QueueEditAction.MOVE_UP
+                                            }
+                                            focusOn(QueueFocusTarget(itemKey, nextAction, delayMs = 150L))
+                                        }
+                                    },
+                                    onMoveDown = {
+                                        if (index < itemCount - 1) {
+                                            val newIndex = index + 1
+                                            player?.moveMediaItem(index, newIndex)
+
+                                            val nextAction = when {
+                                                newIndex == itemCount - 1 && itemCount > 1 -> QueueEditAction.MOVE_UP
+                                                else -> QueueEditAction.MOVE_DOWN
+                                            }
+                                            focusOn(QueueFocusTarget(itemKey, nextAction, delayMs = 150L))
+                                        }
+                                    },
+                                    onRemove = {
+                                        player?.removeMediaItem(index)
+                                        editingMediaId = null
+
+                                        // The buttons disappear with the edit mode, so hand the
+                                        // focus back to the row that now occupies this position.
+                                        val nextRow = (index + 1 until itemCount).firstOrNull() ?: (index - 1).coerceAtLeast(0)
+                                        itemKeys.getOrNull(nextRow)?.let { key ->
+                                            focusOn(QueueFocusTarget(key, delayMs = 150L))
+                                        }
+                                    }
+                                )
+                            }
+                        } else null
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvQueueItemEditActions(
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    moveUpModifier: Modifier,
+    moveDownModifier: Modifier,
+    removeModifier: Modifier,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onMoveUp,
+            modifier = moveUpModifier,
+            enabled = canMoveUp
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.arrow_upward_24px),
+                contentDescription = stringResource(R.string.tv_queue_move_up),
+                modifier = Modifier.size(IconButtonDefaults.SmallIconSize)
+            )
+        }
+
+        IconButton(
+            onClick = onMoveDown,
+            modifier = moveDownModifier,
+            enabled = canMoveDown
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.arrow_downward_24px),
+                contentDescription = stringResource(R.string.tv_queue_move_down),
+                modifier = Modifier.size(IconButtonDefaults.SmallIconSize)
+            )
+        }
+
+        IconButton(
+            onClick = onRemove,
+            modifier = removeModifier
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.rounded_playlist_remove_24),
+                contentDescription = stringResource(R.string.tv_queue_remove),
+                modifier = Modifier.size(IconButtonDefaults.SmallIconSize)
+            )
         }
     }
 }

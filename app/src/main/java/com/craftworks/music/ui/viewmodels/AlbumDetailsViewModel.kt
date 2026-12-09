@@ -1,5 +1,6 @@
 package com.craftworks.music.ui.viewmodels
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -85,12 +86,18 @@ class AlbumDetailsViewModel @Inject constructor(
 
     fun starAlbum(id: String) {
         viewModelScope.launch {
-            starredRepository.starItem(listOf(id), LibraryType.ALBUM)
+            val synced = starredRepository.starItem(listOf(id), LibraryType.ALBUM)
+            Log.d("FAVORITE_DEBUG", "Resultado starAlbum: $synced")
+            if (!synced)
+                Log.e("FAVORITE_ERROR", "No se pudo sincronizar con el servidor")
         }
     }
     fun unstarAlbum(id: String) {
         viewModelScope.launch {
-            starredRepository.unStarItem(listOf(id), LibraryType.ALBUM)
+            val synced = starredRepository.unStarItem(listOf(id), LibraryType.ALBUM)
+            Log.d("FAVORITE_DEBUG", "Resultado starAlbum: $synced")
+            if (!synced)
+                Log.e("FAVORITE_ERROR", "No se pudo sincronizar con el servidor")
         }
     }
 
@@ -108,10 +115,13 @@ class AlbumDetailsViewModel @Inject constructor(
         favorite: Boolean
     ) {
         viewModelScope.launch {
-            if (favorite)
+            val synced = if (favorite)
                 starredRepository.starItem(listOf(songId), LibraryType.SONG)
             else
                 starredRepository.unStarItem(listOf(songId), LibraryType.SONG)
+
+            if (!synced)
+                Log.e("FAVORITE_ERROR", "No se pudo sincronizar con el servidor")
         }
     }
 

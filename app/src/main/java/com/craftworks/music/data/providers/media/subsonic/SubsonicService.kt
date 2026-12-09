@@ -173,15 +173,15 @@ interface SubsonicService {
     @GET("rest/star.view")
     suspend fun star(
         @Query("id") id: List<String>? = null,
-        @Query("albumId") albumId: List<String>? = null,
-        @Query("artistId") artistId: List<String>? = null,
+        @Query("albumId") albumId: String? = null,
+        @Query("artistId") artistId: String? = null,
     ): SubsonicResponse
 
     @GET("rest/unstar.view")
     suspend fun unstar(
         @Query("id") id: List<String>? = null,
-        @Query("albumId") albumId: List<String>? = null,
-        @Query("artistId") artistId: List<String>? = null,
+        @Query("albumId") albumId: String? = null,
+        @Query("artistId") artistId: String? = null,
     ): SubsonicResponse
 
     @GET("rest/setRating.view")

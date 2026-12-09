@@ -37,6 +37,8 @@ sealed interface Screen {
     @Serializable
     data class PlaylistDetails(val playlistId: String, val imageUri: String) : Screen
     @Serializable
+    data class SmartPlaylistDetails(val key: String) : Screen
+    @Serializable
     object Settings : Screen
     @Serializable
     object SettingsList : Screen

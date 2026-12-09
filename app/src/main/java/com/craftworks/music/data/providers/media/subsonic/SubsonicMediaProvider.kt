@@ -1,6 +1,7 @@
 package com.craftworks.music.data.providers.media.subsonic
 
 import android.content.Context
+import android.util.Log
 import com.craftworks.music.BuildConfig
 import com.craftworks.music.R
 import com.craftworks.music.data.model.AlbumArtistDetailResponse
@@ -27,6 +28,7 @@ import com.craftworks.music.data.model.ScrobbleEvent
 import com.craftworks.music.data.model.ScrobbleMediaType
 import com.craftworks.music.data.model.SearchResponse
 import com.craftworks.music.data.model.SongListSort
+import com.craftworks.music.data.model.SortOrder
 import com.craftworks.music.data.model.TagListResponse
 import com.craftworks.music.data.model.User
 import com.craftworks.music.data.model.UserInfoResponse
@@ -45,6 +47,9 @@ import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.logging.SIMPLE
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -74,6 +79,8 @@ open class SubsonicMediaProvider : MediaProvider() {
             PlaylistListSort.SONG_COUNT to { it.songCount },
             PlaylistListSort.UPDATED_AT to { it.changed },
         )
+
+        private const val ALBUMS_FOR_SORTED_SONGS = 10
     }
     override val providerIcon: Int
         get() = R.drawable.s_m_opensubsonic
@@ -257,24 +264,56 @@ open class SubsonicMediaProvider : MediaProvider() {
     override suspend fun createFavorite(
         ids: List<String>,
         type: LibraryType
+    ): Boolean = setFavorite(ids, type, star = true)
+
+    /**
+     * The Subsonic spec defines `albumId`/`artistId` for star/unstar, but servers disagree on
+     * whether the generic `id` parameter also accepts those entities. We try the spec-compliant
+     * parameter first and retry with `id` when the server rejects it, so the favourite is stored
+     * no matter which dialect the server implements.
+     */
+    private suspend fun setFavorite(
+        ids: List<String>,
+        type: LibraryType,
+        star: Boolean
     ): Boolean {
-        val res = when (type) {
-            LibraryType.SONG -> {
-                service.star(ids, null, null)
+        if (ids.isEmpty()) return false
+
+        val action = if (star) "star" else "unstar"
+
+        suspend fun call(id: List<String>? = null, albumId: String? = null, artistId: String? = null): SubsonicBody? =
+            try {
+                val response =
+                    if (star) service.star(id, albumId, artistId) else service.unstar(id, albumId, artistId)
+
+                response.subsonicResponse.also {
+                    if (it.status != "ok")
+                        Log.e(
+                            "FAVORITE_DEBUG",
+                            "$action($type) rechazado para $ids (id=$id albumId=$albumId artistId=$artistId): " +
+                                "code=${it.error?.code} message=${it.error?.message}"
+                        )
+                }
+            } catch (e: Exception) {
+                Log.e("FAVORITE_DEBUG", "$action($type) falló para $ids", e)
+                null
             }
 
+        return when (type) {
+            LibraryType.SONG -> call(id = ids)?.status == "ok"
+
             LibraryType.ALBUM -> {
-                service.star(null, ids, null)
+                val albumId = ids.firstOrNull() ?: return false
+                call(albumId = albumId)?.status == "ok" || call(id = ids)?.status == "ok"
             }
 
             LibraryType.ARTIST -> {
-                service.star(null, null, ids)
+                val artistId = ids.firstOrNull() ?: return false
+                call(artistId = artistId)?.status == "ok" || call(id = ids)?.status == "ok"
             }
 
-            else -> return false
+            else -> false
         }
-
-        return res.subsonicResponse.status == "ok"
     }
 
     override suspend fun createInternetRadioStation(
@@ -299,25 +338,7 @@ open class SubsonicMediaProvider : MediaProvider() {
     override suspend fun deleteFavorite(
         ids: List<String>,
         type: LibraryType
-    ): Boolean {
-        val res = when (type) {
-            LibraryType.SONG -> {
-                service.unstar(ids, null, null)
-            }
-
-            LibraryType.ALBUM -> {
-                service.unstar(null, ids, null)
-            }
-
-            LibraryType.ARTIST -> {
-                service.unstar(null, null, ids)
-            }
-
-            else -> return false
-        }
-
-        return res.subsonicResponse.status == "ok"
-    }
+    ): Boolean = setFavorite(ids, type, star = false)
 
     override suspend fun deleteInternetRadioStation(id: String): Boolean {
         return service.deleteInternetRadioStation(id).subsonicResponse.status == "ok"
@@ -471,7 +492,20 @@ open class SubsonicMediaProvider : MediaProvider() {
     }
 
     override suspend fun getGenreList(query: MediaQuery.GenreListQuery): List<MediaModel.Genre> {
-        TODO("Not yet implemented")
+        val genres = service.getGenres().subsonicResponse.genres?.genre ?: emptyList()
+
+        return genres
+            .mapNotNull { genre ->
+                genre.displayName?.takeIf { it.isNotBlank() }?.let { name ->
+                    MediaModel.Genre(
+                        albumCount = genre.albumCount,
+                        name = name,
+                        songCount = genre.songCount
+                    )
+                }
+            }
+            .distinctBy { it.name.lowercase() }
+            .sortedBy { it.name.lowercase() }
     }
 
     override suspend fun getImageRequest(
@@ -587,30 +621,38 @@ open class SubsonicMediaProvider : MediaProvider() {
     }
 
     override suspend fun getSongList(query: MediaQuery.SongListQuery): List<MediaModel.Song> {
+        val providerId = this.id
+        val musicFolderIds = query.musicFolderId?.map { it.toInt() }
+            ?: data.libraries.filter { it.second }.map { it.first.id.toInt() }
+
         if (query.searchTerm != null) {
             return service.search3(
                 albumCount = 0,
                 albumOffset = 0,
                 artistCount = 0,
                 artistOffset = 0,
-                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
+                musicFolderId = musicFolderIds,
                 query = query.searchTerm,
                 songCount = query.limit ?: 20,
                 songOffset = query.startIndex
-            ).subsonicResponse.searchResult3?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
+            ).subsonicResponse.searchResult3?.song?.map { it.toMediaModel(providerId) } ?: emptyList()
         }
-        if (query.genreIds?.any()?:false) {
+        if (query.genreIds?.any() ?: false) {
             return service.getSongsByGenre(
                 count = query.limit,
                 genre = query.genreIds[0],
-                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
+                musicFolderId = musicFolderIds,
                 offset = query.startIndex
-            ).subsonicResponse.songsByGenre?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
+            ).subsonicResponse.songsByGenre?.song?.map { it.toMediaModel(providerId) } ?: emptyList()
         }
-        if (query.favorite?:false) {
-            return service.getStarred(
-                musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
-            ).subsonicResponse.starred?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
+        if (query.favorite ?: false) {
+            val starredSongs = service.getStarred(musicFolderId = musicFolderIds)
+                .subsonicResponse.starred?.song ?: emptyList()
+
+            return starredSongs
+                .drop(query.startIndex)
+                .let { if (query.limit != null) it.take(query.limit) else it }
+                .map { it.toMediaModel(providerId) }
         }
 
         val artistsIds = mutableListOf<String>()
@@ -621,16 +663,68 @@ open class SubsonicMediaProvider : MediaProvider() {
             TODO("Not yet implemented")
         }
 
+        when (query.sortBy) {
+            SongListSort.RANDOM -> {
+                return service.getRandomSongs(
+                    size = query.limit ?: 20,
+                    genre = query.genreIds?.firstOrNull(),
+                    fromYear = query.minYear,
+                    toYear = query.maxYear,
+                    musicFolderId = musicFolderIds
+                ).subsonicResponse.randomSongs?.song?.map { it.toMediaModel(providerId) } ?: emptyList()
+            }
+
+            SongListSort.RECENTLY_ADDED,
+            SongListSort.RECENTLY_PLAYED,
+            SongListSort.PLAY_COUNT -> return getSongsSortedByAlbumList(query, musicFolderIds)
+
+            else -> Unit
+        }
+
         return service.search3(
             albumCount = 0,
             albumOffset = 0,
             artistCount = 0,
             artistOffset = 0,
-            musicFolderId = query.musicFolderId?.map { it.toInt() } ?: data.libraries.filter { it.second }.map { it.first.id.toInt() },
-            query = query.searchTerm?:"",
+            musicFolderId = musicFolderIds,
+            query = query.searchTerm ?: "",
             songCount = query.limit ?: 20,
             songOffset = query.startIndex
-        ).subsonicResponse.searchResult3?.song?.map { it.toMediaModel(this.id) } ?: emptyList()
+        ).subsonicResponse.searchResult3?.song?.map { it.toMediaModel(providerId) } ?: emptyList()
+    }
+
+    private suspend fun getSongsSortedByAlbumList(
+        query: MediaQuery.SongListQuery,
+        musicFolderIds: List<Int>
+    ): List<MediaModel.Song> = coroutineScope {
+        val providerId = this@SubsonicMediaProvider.id
+        val albumListType = when (query.sortBy) {
+            SongListSort.RECENTLY_ADDED -> "newest"
+            SongListSort.RECENTLY_PLAYED -> "recent"
+            else -> "frequent"
+        }
+
+        val albums = service.getAlbumList(
+            type = albumListType,
+            size = ALBUMS_FOR_SORTED_SONGS,
+            offset = 0,
+            musicFolderId = musicFolderIds
+        ).subsonicResponse.albumList2?.album ?: emptyList()
+
+        val songs = albums.map { album ->
+            async { service.getAlbum(album.id).subsonicResponse.album?.song ?: emptyList() }
+        }.awaitAll().flatten()
+
+        val sortedSongs = when (query.sortBy) {
+            SongListSort.RECENTLY_ADDED -> songs.sortedByDescending { it.dateAdded ?: "" }
+            SongListSort.RECENTLY_PLAYED -> songs.sortedByDescending { it.lastPlayed ?: "" }
+            else -> songs.sortedByDescending { it.timesPlayed ?: 0 }
+        }.let { if (query.sortOrder == SortOrder.ASC) it.reversed() else it }
+
+        sortedSongs
+            .drop(query.startIndex)
+            .let { if (query.limit != null) it.take(query.limit) else it }
+            .map { it.toMediaModel(providerId) }
     }
 
     override fun getStreamUrl(

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,8 +58,11 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.OutlinedIconButtonDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
@@ -130,7 +134,7 @@ fun TvAlbumDetails(
         val coroutineScope = rememberCoroutineScope()
         val playRequester = remember { FocusRequester() }
 
-        var isStarred by remember {
+        var isStarred by remember(currentAlbum[0].mediaMetadata.favorite) {
             mutableStateOf(
                 currentAlbum[0].mediaMetadata.favorite ?: false
             )
@@ -272,6 +276,38 @@ fun TvAlbumDetails(
                         )
                         Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                         Text(stringResource(R.string.action_shuffle))
+                    }
+
+                    IconButton(
+                        onClick = {
+                            val albumId = currentAlbum[0].mediaMetadata.id ?: return@IconButton
+                            coroutineScope.launch {
+                                if (isStarred) viewModel.unstarAlbum(albumId)
+                                else viewModel.starAlbum(albumId)
+                            }
+                            isStarred = !isStarred
+                        },
+                        modifier = Modifier.focusProperties {
+                            up = FocusRequester.Cancel
+                        },
+                        border = if (isStarred) IconButtonDefaults.border()
+                        else OutlinedIconButtonDefaults.border(),
+                        colors = if (isStarred) IconButtonDefaults.colors()
+                        else OutlinedIconButtonDefaults.colors(),
+                        scale = if (isStarred) IconButtonDefaults.scale()
+                        else OutlinedIconButtonDefaults.scale()
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (isStarred) R.drawable.round_favorite_24
+                                else R.drawable.round_favorite_border_24
+                            ),
+                            contentDescription = stringResource(
+                                if (isStarred) R.string.action_remove_from_favorites
+                                else R.string.action_add_to_favorites
+                            ),
+                            modifier = Modifier.size(IconButtonDefaults.SmallIconSize)
+                        )
                     }
                 }
             }

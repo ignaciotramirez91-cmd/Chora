@@ -8,8 +8,30 @@
     <string name="home_explore_library">Explore From Your Library</string>
     <string name="home_settings">Settings</string>
 
+    // Smart Playlists
+    <string name="smart_playlists_title">Made for you</string>
+    <string name="smart_user_playlists_title">Your playlists</string>
+    <string name="smart_favorites_title">Favorites</string>
+    <string name="smart_favorites_subtitle">Songs you love</string>
+    <string name="smart_recently_played_title">Recently Played</string>
+    <string name="smart_recently_played_subtitle">Pick up where you left off</string>
+    <string name="smart_most_played_title">Top 100</string>
+    <string name="smart_most_played_subtitle">Your most played songs</string>
+    <string name="smart_recently_added_title">Recently Added</string>
+    <string name="smart_recently_added_subtitle">Fresh in your library</string>
+    <string name="smart_random_title">Surprise Me</string>
+    <string name="smart_random_subtitle">A random mix just for you</string>
+    <string name="smart_playlist_loading">Loading…</string>
+    <string name="smart_playlist_empty">Empty</string>
+    <string name="smart_genre_section_title">By Genre</string>
+    <string name="smart_genre_subtitle">Explore genre</string>
+
     // Artist Details
     <string name="artist_details_discography">Discography</string>
+    <string name="artist_details_albums">Albums</string>
+    <string name="artist_details_singles">Singles &amp; EPs</string>
+    <string name="artist_details_similar">Similar Artists</string>
+    <string name="artist_details_similar_loading">Loading similar artists…</string>
 
     // Album Details
     <string name="album_details_disc">Disc %s</string>

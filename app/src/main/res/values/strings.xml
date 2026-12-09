@@ -11,6 +11,16 @@
     <string name="nav_playing">Playing</string>
     <string name="nav_search">Search</string>
 
+    // TV Now Playing
+    <string name="tv_menu_more_options">More options</string>
+    <string name="tv_menu_go_to_artist">Go to artist</string>
+    <string name="tv_menu_go_to_album">Go to album</string>
+    <string name="tv_menu_show_queue">View play queue</string>
+    <string name="tv_queue_title">Play queue</string>
+    <string name="tv_queue_move_up">Move up</string>
+    <string name="tv_queue_move_down">Move down</string>
+    <string name="tv_queue_remove">Remove from queue</string>
+
     // Media Providers
     <string name="source_navidrome" translatable="false">Navidrome</string>
     <string name="source_open_subsonic" translatable="false">OpenSubsonic</string>

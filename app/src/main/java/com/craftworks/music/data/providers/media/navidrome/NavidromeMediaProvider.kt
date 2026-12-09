@@ -1,5 +1,7 @@
 package com.craftworks.music.data.providers.media.navidrome
 
+import android.content.Context
+import android.util.Log
 import com.craftworks.music.R
 import com.craftworks.music.data.model.AlbumArtistListSort
 import com.craftworks.music.data.model.AlbumListSort
@@ -252,8 +254,39 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
 
     private val service: NavidromeService by lazy { ktorfit.createNavidromeService() }
 
-    override suspend fun getAlbumArtistList(query: MediaQuery.AlbumArtistListQuery): List<MediaModel.Artist> {
-        return service.getAlbumArtistList(
+    override fun init(context: Context) {
+        // Navidrome authenticates the native API with a bearer token and the Subsonic calls with
+        // the u/t/s parameters, but both rely on providerData being fully populated. Delegating to
+        // the parent keeps the base URL and the salt/token pair initialised exactly as Subsonic
+        // expects, which is what star/unstar (inherited from SubsonicMediaProvider) runs against.
+        super.init(context)
+
+        Log.d(
+            "FAVORITE_DEBUG",
+            "NavidromeMediaProvider.init: url=${providerData.url} user=${providerData.username}"
+        )
+    }
+
+    override suspend fun getGenreList(query: MediaQuery.GenreListQuery): List<MediaModel.Genre> {
+        return service.getGenreList(
+            end = query.limit,
+            order = query.sortOrder.name,
+            start = query.startIndex,
+            sort = query.sortBy.name,
+            name = query.searchTerm
+        ).mapNotNull { genre ->
+            genre.name.takeIf { it.isNotBlank() }?.let { name ->
+                MediaModel.Genre(
+                    albumCount = genre.albumCount,
+                    id = genre.id,
+                    name = name,
+                    songCount = genre.songCount
+                )
+            }
+        }
+    }
+
+    override suspend fun getAlbumArtistList(query: MediaQuery.AlbumArtistListQuery): List<MediaModel.Artist> {        return service.getAlbumArtistList(
             end = query.startIndex + (query.limit ?: 50),
             order = query.sortOrder.name,
             start = query.startIndex,
@@ -261,7 +294,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
             libraryId = query.musicFolderId ?: data.libraries.filter { it.second }.map { it.first.id },
             name = query.searchTerm,
             role = "albumartist",
-            starred = query.favorite,
+            starred = query.favorite?.takeIf { it },
         ).map { it.toMediaModel(id) }
     }
 
@@ -277,7 +310,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
             hasRating = query.hasRating,
             libraryId = query.musicFolderId ?: data.libraries.filter { it.second }.map { it.first.id },
             name = query.searchTerm,
-            starred = query.favorite,
+            starred = query.favorite?.takeIf { it },
             year = query.maxYear ?: query.minYear
         ).map { it.toMediaModel(id) }
     }
@@ -290,7 +323,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
             sort = ARTIST_SORT_BINDING[query.sortBy],
             libraryId = query.musicFolderId ?: data.libraries.filter { it.second }.map { it.first.id },
             name = query.searchTerm,
-            starred = query.favorite,
+            starred = query.favorite?.takeIf { it },
         ).map { it.toMediaModel(id) }
     }
 
@@ -305,7 +338,7 @@ class NavidromeMediaProvider : SubsonicMediaProvider() {
             artistsId = query.artistIds,
             hasRating = query.hasRating,
             libraryId = query.musicFolderId ?: data.libraries.filter { it.second }.map { it.first.id },
-            starred = query.favorite,
+            starred = query.favorite?.takeIf { it },
             title = query.searchTerm,
             year = query.maxYear ?: query.minYear,
             missing = false

@@ -31,10 +31,8 @@ import com.craftworks.music.R
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun NowPlayingDetails(
-    isFavorite: Boolean = false,
     currentRating: Int = 0,
-    onOpenRating: () -> Unit = {},
-    onFavorite: (Boolean) -> Unit = {}
+    onOpenRating: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -42,26 +40,6 @@ fun NowPlayingDetails(
             .padding(horizontal = 12.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        ListItem(
-            modifier = Modifier.clickable { onFavorite(!isFavorite) },
-            colors = ListItemDefaults.colors(
-                containerColor = Color.Transparent
-            ),
-            content = {
-                Text(
-                    text = if (isFavorite) stringResource(R.string.action_remove_from_favorites)
-                    else stringResource(R.string.action_add_to_favorites)
-                )
-            },
-            trailingContent = {
-                Icon(
-                    imageVector = if (isFavorite) ImageVector.vectorResource(R.drawable.round_favorite_24)
-                        else ImageVector.vectorResource(R.drawable.round_favorite_border_24),
-                    contentDescription = null
-                )
-            },
-        )
-
         ListItem(
             modifier = Modifier.clickable { onOpenRating() },
             colors = ListItemDefaults.colors(

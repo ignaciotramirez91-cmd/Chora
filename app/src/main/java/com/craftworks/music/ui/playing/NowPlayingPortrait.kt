@@ -3,6 +3,7 @@
 package com.craftworks.music.ui.playing
 
 import androidx.annotation.OptIn
+import android.os.Bundle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterExitState
@@ -51,10 +52,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -76,15 +79,18 @@ import androidx.media3.session.MediaController
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import com.craftworks.music.R
 import com.craftworks.music.data.model.MediaModel
 import com.craftworks.music.data.model.ProviderFeature
 import com.craftworks.music.data.model.artists
+import com.craftworks.music.data.model.favorite
 import com.craftworks.music.data.model.id
 import com.craftworks.music.data.model.providerId
 import com.craftworks.music.data.repository.LyricsState
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
 import com.craftworks.music.player.ChoraMediaLibraryService
+import com.craftworks.music.player.FavoriteCommands
 import com.gigamole.composefadingedges.marqueeHorizontalFadingEdges
 
 @kotlin.OptIn(ExperimentalAnimationApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -435,6 +441,8 @@ fun NowPlayingPortrait(
             }
         }
 
+        val isFavorite = metadata?.favorite == true
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -453,6 +461,29 @@ fun NowPlayingPortrait(
             SleepTimerButton(iconTextColor, 32.dp, sleepTimerMinutes,onOpenSleepTimer)
             LyricsButton(iconTextColor, 32.dp, lyricsOpen, onToggleLyrics)
             PlayQueueButton(iconTextColor, 32.dp, onToggleQueue)
+            IconButton(
+                onClick = {
+                    mediaController?.sendCustomCommand(
+                        if (isFavorite) FavoriteCommands.unfavorite
+                        else FavoriteCommands.favorite,
+                        Bundle.EMPTY
+                    )
+                },
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(
+                        if (isFavorite) R.drawable.round_favorite_24
+                        else R.drawable.round_favorite_border_24
+                    ),
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.action_remove_from_favorites
+                        else R.string.action_add_to_favorites
+                    ),
+                    tint = if (isFavorite) iconTextColor else iconTextColor.copy(alpha = 0.5f),
+                    modifier = Modifier.size(32.dp)
+                )
+            }
         }
     }
 }

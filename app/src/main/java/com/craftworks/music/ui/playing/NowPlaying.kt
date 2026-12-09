@@ -1,7 +1,6 @@
 package com.craftworks.music.ui.playing
 
 import android.content.res.Configuration
-import android.os.Bundle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -37,10 +36,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.craftworks.music.R
 import com.craftworks.music.data.model.Screen
-import com.craftworks.music.data.model.favorite
+import com.craftworks.music.data.model.artists
 import com.craftworks.music.managers.settings.OLEDProtectionMode
 import com.craftworks.music.player.ChoraMediaLibraryService
-import com.craftworks.music.player.FavoriteCommands
 import com.craftworks.music.ui.elements.dialogs.RatingDialog
 import com.craftworks.music.ui.playing.tv.TvNowPlaying
 
@@ -92,9 +90,30 @@ fun NowPlayingContent(
 
     if (LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION) {
         TvNowPlaying(
-            mediaController,
-            iconTextColor,
-            metadata
+            mediaController = mediaController,
+            iconColor = iconTextColor,
+            metadata = metadata,
+            onOpenArtist = {
+                val artist = metadata?.artists?.firstOrNull()
+                if (artist != null) {
+                    onHide()
+                    navHostController.navigate(
+                        Screen.ArtistDetails(
+                            artist.id,
+                            artist.imageUrl ?: artist.imageId?.let { artist.getProvider()?.getImageUrl(it) }
+                        )
+                    )
+                }
+            },
+            onOpenAlbum = {
+                val albumId = metadata?.extras?.getString("albumId")
+                if (!albumId.isNullOrEmpty()) {
+                    onHide()
+                    navHostController.navigate(
+                        Screen.AlbumDetails(albumId, metadata?.artworkUri?.toString() ?: "")
+                    )
+                }
+            }
         )
     } else if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         NowPlayingLandscape(
@@ -152,15 +171,8 @@ fun NowPlayingContent(
             sheetState = detailsSheetState,
         ) {
             NowPlayingDetails(
-                isFavorite = metadata?.favorite == true,
                 currentRating = (metadata?.overallRating as? StarRating)?.starRating?.toInt() ?: 0,
-                onOpenRating = { showRatingDialog = true },
-                onFavorite = {
-                    if (it)
-                        mediaController?.sendCustomCommand(FavoriteCommands.favorite, Bundle.EMPTY)
-                    else
-                        mediaController?.sendCustomCommand(FavoriteCommands.unfavorite, Bundle.EMPTY)
-                }
+                onOpenRating = { showRatingDialog = true }
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
