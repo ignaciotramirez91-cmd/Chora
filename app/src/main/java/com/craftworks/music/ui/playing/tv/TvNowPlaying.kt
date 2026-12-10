@@ -713,9 +713,7 @@ private fun TvQueueDialog(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .focusRestorer(),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(
@@ -726,98 +724,142 @@ private fun TvQueueDialog(
                     val itemKey = itemKeys.getOrElse(index) { index.toString() }
                     val itemCount = queueItems.size
                     val isEditing = editingMediaId != null
-                    val targetAction = focusTarget?.takeIf { it.itemKey == itemKey }?.action
+                    val isFocusTargetRow = focusTarget?.itemKey == itemKey
 
-                    ListItem(
-                        selected = index == currentIndex,
-                        onClick = {
-                            player?.seekTo(index, 0)
-                        },
-                        onLongClick = {
-                            editingMediaId = item.mediaId
+                    // A ListItem is a single focusable node, so its trailing content can never be
+                    // reached with the D-Pad. In edit mode the row is replaced by a plain Row whose
+                    // buttons take the focus; a request to focus "the row" lands on its first usable
+                    // button because the Row itself is not focusable.
+                    val targetedAction = when {
+                        !isFocusTargetRow -> null
+                        !isEditing -> null
+                        else -> focusTarget?.action ?: when {
+                            index > 0 -> QueueEditAction.MOVE_UP
+                            index < itemCount - 1 -> QueueEditAction.MOVE_DOWN
+                            else -> QueueEditAction.REMOVE
+                        }
+                    }
 
-                            val action = when {
-                                index > 0 -> QueueEditAction.MOVE_UP
-                                index < itemCount - 1 -> QueueEditAction.MOVE_DOWN
-                                else -> null
-                            }
-
-                            focusOn(QueueFocusTarget(itemKey, action, delayMs = 400L))
-                        },
-                        modifier = if (focusTarget?.itemKey == itemKey && targetAction == null)
-                            Modifier.focusRequester(focusRequester)
-                        else
-                            Modifier,
-                        headlineContent = {
-                            Text(
-                                text = metadata.title?.toString().orEmpty(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = metadata.artist?.toString().orEmpty(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        trailingContent = if (isEditing) {
-                            {
-                                TvQueueItemEditActions(
-                                    canMoveUp = index > 0,
-                                    canMoveDown = index < itemCount - 1,
-                                    moveUpModifier = if (targetAction == QueueEditAction.MOVE_UP)
-                                        Modifier.focusRequester(focusRequester)
-                                    else
-                                        Modifier,
-                                    moveDownModifier = if (targetAction == QueueEditAction.MOVE_DOWN)
-                                        Modifier.focusRequester(focusRequester)
-                                    else
-                                        Modifier,
-                                    removeModifier = if (targetAction == QueueEditAction.REMOVE)
-                                        Modifier.focusRequester(focusRequester)
-                                    else
-                                        Modifier,
-                                    onMoveUp = {
-                                        if (index > 0) {
-                                            val newIndex = index - 1
-                                            player?.moveMediaItem(index, newIndex)
-
-                                            val nextAction = when {
-                                                newIndex == 0 && itemCount > 1 -> QueueEditAction.MOVE_DOWN
-                                                else -> QueueEditAction.MOVE_UP
-                                            }
-                                            focusOn(QueueFocusTarget(itemKey, nextAction, delayMs = 150L))
-                                        }
-                                    },
-                                    onMoveDown = {
-                                        if (index < itemCount - 1) {
-                                            val newIndex = index + 1
-                                            player?.moveMediaItem(index, newIndex)
-
-                                            val nextAction = when {
-                                                newIndex == itemCount - 1 && itemCount > 1 -> QueueEditAction.MOVE_UP
-                                                else -> QueueEditAction.MOVE_DOWN
-                                            }
-                                            focusOn(QueueFocusTarget(itemKey, nextAction, delayMs = 150L))
-                                        }
-                                    },
-                                    onRemove = {
-                                        player?.removeMediaItem(index)
-                                        editingMediaId = null
-
-                                        // The buttons disappear with the edit mode, so hand the
-                                        // focus back to the row that now occupies this position.
-                                        val nextRow = (index + 1 until itemCount).firstOrNull() ?: (index - 1).coerceAtLeast(0)
-                                        itemKeys.getOrNull(nextRow)?.let { key ->
-                                            focusOn(QueueFocusTarget(key, delayMs = 150L))
-                                        }
-                                    }
+                    if (isEditing) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .background(
+                                    color = if (index == currentIndex) MaterialTheme.colorScheme.surfaceVariant
+                                    else Color.Transparent,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = metadata.title?.toString().orEmpty(),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = metadata.artist?.toString().orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        } else null
-                    )
+
+                            TvQueueItemEditActions(
+                                modifier = Modifier.focusGroup(),
+                                canMoveUp = index > 0,
+                                canMoveDown = index < itemCount - 1,
+                                moveUpModifier = if (targetedAction == QueueEditAction.MOVE_UP)
+                                    Modifier.focusRequester(focusRequester)
+                                else
+                                    Modifier,
+                                moveDownModifier = if (targetedAction == QueueEditAction.MOVE_DOWN)
+                                    Modifier.focusRequester(focusRequester)
+                                else
+                                    Modifier,
+                                removeModifier = if (targetedAction == QueueEditAction.REMOVE)
+                                    Modifier.focusRequester(focusRequester)
+                                else
+                                    Modifier,
+                                onMoveUp = {
+                                    if (index > 0) {
+                                        val newIndex = index - 1
+                                        player?.moveMediaItem(index, newIndex)
+
+                                        val nextAction = when {
+                                            newIndex == 0 && itemCount > 1 -> QueueEditAction.MOVE_DOWN
+                                            else -> QueueEditAction.MOVE_UP
+                                        }
+                                        focusOn(QueueFocusTarget(itemKey, nextAction, delayMs = 150L))
+                                    }
+                                },
+                                onMoveDown = {
+                                    if (index < itemCount - 1) {
+                                        val newIndex = index + 1
+                                        player?.moveMediaItem(index, newIndex)
+
+                                        val nextAction = when {
+                                            newIndex == itemCount - 1 && itemCount > 1 -> QueueEditAction.MOVE_UP
+                                            else -> QueueEditAction.MOVE_DOWN
+                                        }
+                                        focusOn(QueueFocusTarget(itemKey, nextAction, delayMs = 150L))
+                                    }
+                                },
+                                onRemove = {
+                                    player?.removeMediaItem(index)
+                                    editingMediaId = null
+
+                                    // The buttons disappear with the edit mode, so hand the focus
+                                    // back to the row that now occupies this position.
+                                    val nextRow = (index + 1 until itemCount).firstOrNull() ?: (index - 1).coerceAtLeast(0)
+                                    itemKeys.getOrNull(nextRow)?.let { key ->
+                                        focusOn(QueueFocusTarget(key, delayMs = 150L))
+                                    }
+                                }
+                            )
+                        }
+                    } else {
+                        ListItem(
+                            selected = index == currentIndex,
+                            onClick = {
+                                player?.seekTo(index, 0)
+                            },
+                            onLongClick = {
+                                editingMediaId = item.mediaId
+
+                                val action = when {
+                                    index > 0 -> QueueEditAction.MOVE_UP
+                                    index < itemCount - 1 -> QueueEditAction.MOVE_DOWN
+                                    else -> null
+                                }
+
+                                focusOn(QueueFocusTarget(itemKey, action, delayMs = 400L))
+                            },
+                            modifier = if (isFocusTargetRow)
+                                Modifier.focusRequester(focusRequester)
+                            else
+                                Modifier,
+                            headlineContent = {
+                                Text(
+                                    text = metadata.title?.toString().orEmpty(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = metadata.artist?.toString().orEmpty(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -826,6 +868,7 @@ private fun TvQueueDialog(
 
 @Composable
 private fun TvQueueItemEditActions(
+    modifier: Modifier = Modifier,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     moveUpModifier: Modifier,
@@ -836,6 +879,7 @@ private fun TvQueueItemEditActions(
     onRemove: () -> Unit
 ) {
     Row(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
